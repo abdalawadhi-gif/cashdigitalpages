@@ -962,7 +962,7 @@ h2.section-title .accent { color: var(--purple); }
   </p>
 
   <div class="callout reveal" data-d="4">
-    هذا الدليل مو عشان نحرمك ولا نقول لك "كفّر بالقهوة وحطّ بزر بدالها." مو هذي طريقتنا.
+    هذا الدليل مو عشان نحرمك ولا نقول لك "اشرب نسكافيه بدال القهوة المختصة." مو هذي طريقتنا.
   </div>
 
   <p class="body-p reveal" data-d="4">
@@ -1392,7 +1392,7 @@ h2.section-title .accent { color: var(--purple); }
     currentPage = idx;
     updateProgress();
     updateNavState();
-    history.replaceState(null, '', '#p' + (idx + 1));
+    try { history.replaceState(null, '', '#p' + (idx + 1)); } catch(_) { /* sandboxed iframe — silently skip */ }
 
     // Trigger leak counter if entering page 5
     if (idx === 4) animateLeakCounter();
@@ -1621,15 +1621,51 @@ h2.section-title .accent { color: var(--purple); }
     totRemEl.classList.remove('positive', 'negative');
     if (rem > 0) totRemEl.classList.add('positive');
     if (rem < 0) totRemEl.classList.add('negative');
-    let extra = '';
-    if (inc > 0 || exp > 0) {
-      extra = `\n\n📊 ملخص ميزانيتي:\n• الدخل: ${fmt(inc)}\n• المصاريف: ${fmt(exp)}\n• المتبقي: ${fmt(rem)}`;
-      if (rem < 0) extra += `\n\n⚠️ المتبقي بالسالب — أحتاج مساعدة.`;
+
+    // Build itemized WhatsApp message from every filled field, grouped by section
+    let hasAnyValue = false;
+    const sections = [];
+    document.querySelectorAll('.bgroup').forEach(group => {
+      const titleEl = group.querySelector('.bgroup-title');
+      const title = titleEl ? titleEl.textContent.trim().replace(/\s+/g, ' ') : '';
+      const items = [];
+      let groupTotal = 0;
+      group.querySelectorAll('.brow').forEach(row => {
+        const labelEl = row.querySelector('label');
+        const input = row.querySelector('.binput');
+        if (!labelEl || !input) return;
+        const v = parseFloat(input.value);
+        if (!isNaN(v) && v > 0) {
+          items.push(`• ${labelEl.textContent.trim()}: ${fmt(v)}`);
+          groupTotal += v;
+        }
+      });
+      if (items.length > 0) {
+        hasAnyValue = true;
+        sections.push(`${title}:\n${items.join('\n')}\nالإجمالي: ${fmt(groupTotal)}`);
+      }
+    });
+
+    let msg;
+    if (hasAnyValue) {
+      msg = 'السلام عليكم، عبّيت قالب الميزانية الشهرية من دليل "وين تروح فلوسك"، وهذي تفاصيلها:';
+      msg += '\n\n' + sections.join('\n\n');
+      msg += '\n\n────────────────\n📊 الملخص:';
+      msg += `\n• إجمالي الدخل: ${fmt(inc)}`;
+      msg += `\n• إجمالي المصاريف: ${fmt(exp)}`;
+      msg += `\n• المتبقي: ${fmt(rem)}`;
+      if (rem < 0) msg += ' ⚠️';
+      else if (rem > 0) msg += ' ✅';
+      msg += '\n\nأبغي مساعدة من استشاري كاش ناس.';
+    } else {
+      msg = 'السلام عليكم، قريت دليل "وين تروح فلوسك" وأبغي أحجز جلسة مع كاش ناس.';
     }
-    budgetBtn.setAttribute('href', buildWA('general', extra));
+    budgetBtn.setAttribute('href', 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(msg));
   };
   budgetBtn.setAttribute('target', '_blank');
   budgetBtn.setAttribute('rel', 'noopener');
+  // Initialize with default WhatsApp URL so the button works before any input is typed
+  budgetBtn.setAttribute('href', buildWA('general'));
 
   const allInputs = [...incInputs, ...expInputs];
   allInputs.forEach((inp) => {
@@ -1644,9 +1680,9 @@ h2.section-title .accent { color: var(--purple); }
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (Array.isArray(saved)) {
       saved.forEach((v, i) => { if (allInputs[i]) allInputs[i].value = v; });
-      recalc();
     }
   } catch(_){}
+  recalc(); // always run once on init to populate the button href
 })();
 </script>
 </body>
